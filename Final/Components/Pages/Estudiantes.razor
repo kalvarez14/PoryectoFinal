@@ -1,0 +1,119 @@
+@page "/estudiantes"
+@inject Final.Repositories.IRepository<Final.Models.Estudiante> Repo
+@inject Final.Services.IRoleService RoleService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Estudiantes</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3>Estudiantes</h3>
+    <div>
+        <Final.Components.Shared.RoleSelector />
+    </div>
+</div>
+
+<div class="row mb-2">
+    <div class="col-auto">
+        @if (RoleService.CurrentRole == Final.Services.UserRole.Administrativo)
+        {
+            <button type="button" class="btn btn-primary" @onclick="CreateNew">Crear nuevo</button>
+        }
+    </div>
+    <div class="col">
+        <input class="form-control" placeholder="Buscar por nombre, matrícula o carrera" @bind="filter" />
+    </div>
+</div>
+
+@if (estudiantes is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    var list = string.IsNullOrWhiteSpace(filter)
+        ? estudiantes
+        : estudiantes.Where(e => (e.NombreCompleto + " " + e.Matricula + " " + e.Carrera).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    if (!list.Any())
+    {
+        <p>No hay registros que coincidan.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Nombre</th>
+                    <th>Correo</th>
+                    <th>Matrícula</th>
+                    <th>Carrera</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var e in list)
+                {
+                    <tr>
+                        <td>@e.IdEstudiante</td>
+                        <td>@e.NombreCompleto</td>
+                        <td>@e.Correo</td>
+                        <td>@e.Matricula</td>
+                        <td>@e.Carrera</td>
+                        <td>
+                            @if (RoleService.CurrentRole == Final.Services.UserRole.Administrativo)
+                            {
+                                <button type="button" class="btn btn-sm btn-secondary me-1" @onclick="() => Edit(e.IdEstudiante)">Editar</button>
+                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => Delete(e.IdEstudiante)">Eliminar</button>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Sin acciones</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    List<Final.Models.Estudiante>? estudiantes;
+    string filter = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    async Task Load()
+    {
+        estudiantes = (await Repo.GetAllAsync()).ToList();
+    }
+
+    void CreateNew()
+    {
+        Navigation.NavigateTo("/estudiantes/editar/0");
+    }
+
+    void Edit(int id)
+    {
+        Navigation.NavigateTo($"/estudiantes/editar/{id}");
+    }
+
+    async Task Delete(int id)
+    {
+        try
+        {
+            if (!await JSRuntime.InvokeAsync<bool>("confirm", $"¿Eliminar estudiante {id}?")) return;
+            await Repo.DeleteAsync(id);
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            await JSRuntime.InvokeVoidAsync("alert", $"Error al eliminar: {ex.Message}");
+        }
+    }
+}

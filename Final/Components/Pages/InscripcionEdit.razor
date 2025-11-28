@@ -1,0 +1,130 @@
+@page "/inscripciones/editar/{Id:int}"
+@inject Final.Repositories.IInscripcionRepository Repo
+@inject Final.Repositories.IRepository<Final.Models.Materia> MateriaRepo
+@inject Final.Repositories.IRepository<Final.Models.Estudiante> EstudianteRepo
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Editar Inscripción</PageTitle>
+
+<h3>@(IsNew ? "Crear Inscripción" : "Editar Inscripción")</h3>
+
+<EditForm Model="item" OnValidSubmit="Save">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label">Estudiante</label>
+        <select class="form-select" @bind="item.IdEstudiante">
+            <option value="0">-- Selecciona --</option>
+            @foreach (var s in estudiantes)
+            {
+                <option value="@s.IdEstudiante">@s.NombreCompleto</option>
+            }
+        </select>
+        <ValidationMessage For="() => item.IdEstudiante" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Materia</label>
+        <select class="form-select" @bind="item.IdMateria">
+            <option value="0">-- Selecciona --</option>
+            @foreach (var m in materias)
+            {
+                <option value="@m.IdMateria">@m.NombreMateria</option>
+            }
+        </select>
+        <ValidationMessage For="() => item.IdMateria" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Periodo</label>
+        <InputText class="form-control" @bind-Value="item.Periodo" />
+        <ValidationMessage For="() => item.Periodo" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Fecha</label>
+        <InputDate class="form-control" @bind-Value="item.FechaInscripcion" />
+        <ValidationMessage For="() => item.FechaInscripcion" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Estado</label>
+        <InputText class="form-control" @bind-Value="item.Estado" />
+        <ValidationMessage For="() => item.Estado" />
+    </div>
+
+    @if (!string.IsNullOrEmpty(customError))
+    {
+        <div class="alert alert-danger">@customError</div>
+    }
+
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <button type="button" class="btn btn-secondary ms-2" @onclick="Cancel">Cancelar</button>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    Final.Models.Inscripcion item = new() { FechaInscripcion = DateTime.Today };
+
+    List<Final.Models.Materia> materias = new();
+    List<Final.Models.Estudiante> estudiantes = new();
+
+    string? customError;
+
+    bool IsNew => Id == 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        materias = (await MateriaRepo.GetAllAsync()).ToList();
+        estudiantes = (await EstudianteRepo.GetAllAsync()).ToList();
+
+        if (!IsNew)
+        {
+            var e = await Repo.GetByIdAsync(Id);
+            if (e != null) item = e;
+        }
+    }
+
+    async Task Save()
+    {
+        customError = null;
+
+        // validaciones basicas de seleccion
+        if (item.IdEstudiante == 0)
+        {
+            customError = "Selecciona un estudiante.";
+            return;
+        }
+        if (item.IdMateria == 0)
+        {
+            customError = "Selecciona una materia.";
+            return;
+        }
+
+        try
+        {
+            // prevenir inscripciones duplicadas (mismo estudiante+materia+periodo)
+            if (await Repo.DuplicateExistsAsync(item.IdEstudiante, item.IdMateria, item.Periodo, IsNew ? null : Id))
+            {
+                customError = "El estudiante ya está inscrito en esa materia para el periodo indicado.";
+                return;
+            }
+
+            if (IsNew) await Repo.AddAsync(item);
+            else await Repo.UpdateAsync(item);
+
+            Navigation.NavigateTo("/inscripciones");
+        }
+        catch (Exception ex)
+        {
+            customError = "Ocurrió un error al guardar.";
+            await JS.InvokeVoidAsync("alert", ex.ToString());
+        }
+    }
+
+    void Cancel() => Navigation.NavigateTo("/inscripciones");
+}

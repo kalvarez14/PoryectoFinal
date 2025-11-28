@@ -1,0 +1,61 @@
+@page "/materias/editar/{Id:int}"
+@inject Final.Repositories.IRepository<Final.Models.Materia> Repo
+@inject NavigationManager Navigation
+
+<PageTitle>Editar Materia</PageTitle>
+
+<h3>@(IsNew ? "Crear Materia" : "Editar Materia")</h3>
+
+<EditForm Model="item" OnValidSubmit="Save">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label">Nombre de la materia</label>
+        <InputText class="form-control" @bind-Value="item.NombreMateria" />
+        <ValidationMessage For="() => item.NombreMateria" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Semestre</label>
+        <InputText class="form-control" @bind-Value="item.Semestre" />
+        <ValidationMessage For="() => item.Semestre" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Profesor asignado</label>
+        <InputText class="form-control" @bind-Value="item.ProfesorAsignado" />
+        <ValidationMessage For="() => item.ProfesorAsignado" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <button type="button" class="btn btn-secondary ms-2" @onclick="Cancel">Cancelar</button>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    Final.Models.Materia item = new();
+
+    bool IsNew => Id == 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!IsNew)
+        {
+            var e = await Repo.GetByIdAsync(Id);
+            if (e != null) item = e;
+        }
+    }
+
+    async Task Save()
+    {
+        if (IsNew) await Repo.AddAsync(item);
+        else await Repo.UpdateAsync(item);
+
+        Navigation.NavigateTo("/materias");
+    }
+
+    void Cancel() => Navigation.NavigateTo("/materias");
+}

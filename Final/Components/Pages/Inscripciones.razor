@@ -1,0 +1,111 @@
+@page "/inscripciones"
+@inject Final.Repositories.IRepository<Final.Models.Inscripcion> Repo
+@inject Final.Repositories.IRepository<Final.Models.Materia> MateriaRepo
+@inject Final.Repositories.IRepository<Final.Models.Estudiante> EstudianteRepo
+@inject Final.Services.IRoleService RoleService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Inscripciones</PageTitle>
+
+<h3>Inscripciones</h3>
+
+<div class="row mb-2">
+    <div class="col-auto">
+        @if (RoleService.CurrentRole == Final.Services.UserRole.Administrativo)
+        {
+            <button type="button" class="btn btn-primary" @onclick="CreateNew">Crear nueva</button>
+        }
+    </div>
+    <div class="col">
+        <input class="form-control" placeholder="Buscar por estudiante, materia o periodo" @bind="filter" />
+    </div>
+</div>
+
+@if (items is null)
+{
+    <p>Cargando...</p>
+}
+else
+{
+    var list = string.IsNullOrWhiteSpace(filter)
+        ? items
+        : items.Where(i => ((i.Estudiante?.NombreCompleto ?? "") + " " + (i.Estudiante?.Matricula ?? "") + " " + (i.Materia?.NombreMateria ?? "") + " " + i.Periodo).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    if (!list.Any())
+    {
+        <p>No hay inscripciones.</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Estudiante</th>
+                    <th>Materia</th>
+                    <th>Periodo</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                    <th>Calif.</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var i in list)
+                {
+                    <tr>
+                        <td>@i.IdInscripcion</td>
+                        <td>@i.Estudiante?.NombreCompleto (@i.Estudiante?.Matricula)</td>
+                        <td>@i.Materia?.NombreMateria</td>
+                        <td>@i.Periodo</td>
+                        <td>@i.FechaInscripcion.ToShortDateString()</td>
+                        <td>@i.Estado</td>
+                        <td>@(i.Calificacion.HasValue ? i.Calificacion.Value.ToString("0.00") : "-")</td>
+                        <td>
+                            @if (RoleService.CurrentRole == Final.Services.UserRole.Administrativo)
+                            {
+                                <button type="button" class="btn btn-sm btn-secondary me-1" @onclick="() => Edit(i.IdInscripcion)">Editar</button>
+                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => Delete(i.IdInscripcion)">Eliminar</button>
+                            }
+                            else if (RoleService.CurrentRole == Final.Services.UserRole.Docente)
+                            {
+                                <!-- Docente puede editar solo calificaciones -->
+                                <button type="button" class="btn btn-sm btn-secondary me-1" @onclick="() => Edit(i.IdInscripcion)">Editar calificación</button>
+                            }
+                            else if (RoleService.CurrentRole == Final.Services.UserRole.Estudiante)
+                            {
+                                <span class="text-muted">Sin acciones</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    List<Final.Models.Inscripcion>? items;
+    string filter = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    async Task Load()
+    {
+        items = (await Repo.GetAllAsync()).ToList();
+    }
+
+    void CreateNew() => Navigation.NavigateTo("/inscripciones/editar/0");
+    void Edit(int id) => Navigation.NavigateTo($"/inscripciones/editar/{id}");
+
+    async Task Delete(int id)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"¿Eliminar inscripción {id}?")) return;
+        await Repo.DeleteAsync(id);
+        await Load();
+    }
+}

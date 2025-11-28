@@ -1,0 +1,111 @@
+@page "/estudiantes/editar/{Id:int}"
+@inject Final.Repositories.IEstudianteRepository Repo
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Editar Estudiante</PageTitle>
+
+<h3>@(IsNew ? "Crear Estudiante" : "Editar Estudiante")</h3>
+
+<EditForm EditContext="editContext" OnValidSubmit="Save">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label">Nombre completo</label>
+        <InputText class="form-control" @bind-Value="estudiante.NombreCompleto" />
+        <ValidationMessage For="() => estudiante.NombreCompleto" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Matrícula</label>
+        <InputText class="form-control" @bind-Value="estudiante.Matricula" />
+        <ValidationMessage For="() => estudiante.Matricula" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Carrera</label>
+        <InputText class="form-control" @bind-Value="estudiante.Carrera" />
+        <ValidationMessage For="() => estudiante.Carrera" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Correo</label>
+        <InputText class="form-control" @bind-Value="estudiante.Correo" />
+        <ValidationMessage For="() => estudiante.Correo" />
+    </div>
+
+    @if (!string.IsNullOrEmpty(customError))
+    {
+        <div class="alert alert-danger">@customError</div>
+    }
+
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <button type="button" class="btn btn-secondary ms-2" @onclick="Cancel">Cancelar</button>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    Final.Models.Estudiante estudiante = new();
+
+    EditContext? editContext;
+    string? customError;
+
+    bool IsNew => Id == 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        editContext = new EditContext(estudiante);
+
+        if (!IsNew)
+        {
+            var e = await Repo.GetByIdAsync(Id);
+            if (e != null) estudiante = e;
+            editContext = new EditContext(estudiante);
+        }
+    }
+
+    async Task Save()
+    {
+        customError = null;
+        try
+        {
+            // validar correo duplicado
+            var correo = (estudiante.Correo ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(correo) && await Repo.CorreoExistsAsync(correo, IsNew ? null : Id))
+            {
+                customError = "El correo ya está registrado para otro estudiante.";
+                return;
+            }
+
+            if (await Repo.MatriculaExistsAsync(estudiante.Matricula, IsNew ? null : Id))
+            {
+                customError = "La matrícula ya existe para otro estudiante.";
+                return;
+            }
+
+            if (IsNew)
+            {
+                await Repo.AddAsync(estudiante);
+            }
+            else
+            {
+                await Repo.UpdateAsync(estudiante);
+            }
+
+            Navigation.NavigateTo("/estudiantes");
+        }
+        catch (Exception ex)
+        {
+            customError = "Ocurrió un error al guardar.";
+            await JS.InvokeVoidAsync("alert", ex.ToString());
+        }
+    }
+
+    void Cancel()
+    {
+        Navigation.NavigateTo("/estudiantes");
+    }
+}

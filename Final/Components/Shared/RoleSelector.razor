@@ -1,0 +1,186 @@
+@inject Final.Services.IRoleService RoleService
+@inject Final.Repositories.IEstudianteRepository EstudianteRepo
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@using Microsoft.AspNetCore.Components
+
+<div class="role-selector-container" style="position:relative; display:inline-block;">
+    <label class="visually-hidden">Rol actual</label>
+    <select class="form-select form-select-sm" value="@selectedRole" @onchange="OnRoleChanged" aria-label="Selector de rol">
+        <option value="Estudiante">Estudiante</option>
+        <option value="Docente">Docente</option>
+        <option value="Administrativo">Administrativo</option>
+    </select>
+
+    @if (showLogin)
+    {
+        <div class="card p-3 mt-2 shadow" style="position:absolute; top:calc(100% + 8px); right:0; width:320px; z-index:2000;">
+            <h6 class="mb-2">Inicio de sesión para @loginTarget</h6>
+            @if (!string.IsNullOrEmpty(loginError))
+            {
+                <div class="alert alert-danger">@loginError</div>
+            }
+            <div class="mb-2">
+                <label class="form-label">Usuario</label>
+                <input class="form-control" @bind="loginUser" />
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Contraseña</label>
+                <input type="password" class="form-control" @bind="loginPassword" />
+            </div>
+            <div class="d-flex justify-content-end">
+                <button class="btn btn-primary me-2" @onclick="ConfirmLogin">Ingresar</button>
+                <button class="btn btn-secondary" @onclick="CancelLogin">Cancelar</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    bool showLogin = false;
+    string loginTarget = string.Empty;
+    string loginUser = string.Empty;
+    string loginPassword = string.Empty;
+    string? loginError;
+
+    // local selection mirror
+    string selectedRole = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        selectedRole = RoleService.CurrentRole.ToString();
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        // keep selector in sync if role changes elsewhere
+        selectedRole = RoleService.CurrentRole.ToString();
+        return base.OnParametersSetAsync();
+    }
+
+    async Task OnRoleChanged(ChangeEventArgs e)
+    {
+        var val = e?.Value?.ToString();
+        if (string.IsNullOrEmpty(val)) return;
+
+        // if user selects same as current, just navigate to the role page
+        var current = RoleService.CurrentRole;
+        if (Enum.TryParse<Final.Services.UserRole>(val, out var selected))
+        {
+            if (selected == current)
+            {
+                NavigateForRole(selected);
+                selectedRole = current.ToString();
+                return;
+            }
+        }
+
+        // if switching away from an authenticated admin or docente, ask to log out first
+        if ((current == Final.Services.UserRole.Administrativo || current == Final.Services.UserRole.Docente) && selected != current)
+        {
+            var wantLogout = await JS.InvokeAsync<bool>("confirm", $"¿Deseas cerrar sesión como {current}?\nSi confirmas volverás a la interfaz de estudiantes.");
+            if (wantLogout)
+            {
+                RoleService.CurrentRole = Final.Services.UserRole.Estudiante;
+                RoleService.CurrentEstudianteId = null;
+                showLogin = false;
+                loginError = null;
+                loginTarget = string.Empty;
+                selectedRole = RoleService.CurrentRole.ToString();
+                Navigation.NavigateTo("/estudiantes", true);
+                return;
+            }
+            else
+            {
+                // revert selection
+                selectedRole = current.ToString();
+                StateHasChanged();
+                return;
+            }
+        }
+
+        // If selecting Estudiante -> immediate switch
+        if (val == "Estudiante")
+        {
+            RoleService.CurrentRole = Final.Services.UserRole.Estudiante;
+            RoleService.CurrentEstudianteId = null;
+            showLogin = false;
+            loginError = null;
+            loginTarget = string.Empty;
+            selectedRole = RoleService.CurrentRole.ToString();
+            Navigation.NavigateTo("/estudiantes", true);
+            return;
+        }
+
+        // Selecting Docente or Administrativo: show login overlay
+        if (val == "Docente")
+        {
+            loginTarget = "Docente";
+            showLogin = true;
+            loginUser = "docente1";
+            loginPassword = string.Empty;
+            loginError = null;
+            StateHasChanged();
+            return;
+        }
+
+        if (val == "Administrativo")
+        {
+            loginTarget = "Administrativo";
+            showLogin = true;
+            loginUser = string.Empty;
+            loginPassword = string.Empty;
+            loginError = null;
+            StateHasChanged();
+            return;
+        }
+    }
+
+    void CancelLogin()
+    {
+        showLogin = false;
+        loginError = null;
+        selectedRole = RoleService.CurrentRole.ToString();
+        StateHasChanged();
+    }
+
+    async Task ConfirmLogin()
+    {
+        loginError = null;
+        if (loginTarget == "Docente")
+        {
+            if (loginUser == "docente1" && loginPassword == "1234")
+            {
+                RoleService.CurrentRole = Final.Services.UserRole.Docente;
+                RoleService.CurrentEstudianteId = null;
+                showLogin = false;
+                selectedRole = RoleService.CurrentRole.ToString();
+                Navigation.NavigateTo("/materias", true);
+                return;
+            }
+            loginError = "Credenciales de docente inválidas. Usuario: docente1, Contraseña: 1234";
+            return;
+        }
+
+        if (loginTarget == "Administrativo")
+        {
+            if (loginUser == "admin" && loginPassword == "1234")
+            {
+                RoleService.CurrentRole = Final.Services.UserRole.Administrativo;
+                RoleService.CurrentEstudianteId = null;
+                showLogin = false;
+                selectedRole = RoleService.CurrentRole.ToString();
+                Navigation.NavigateTo("/estudiantes", true);
+                return;
+            }
+            loginError = "Credenciales de administrativo inválidas. (demo: admin / 1234)";
+            return;
+        }
+    }
+
+    void NavigateForRole(Final.Services.UserRole role)
+    {
+        if (role == Final.Services.UserRole.Docente) Navigation.NavigateTo("/materias");
+        else Navigation.NavigateTo("/estudiantes");
+    }
+}
